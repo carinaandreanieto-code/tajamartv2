@@ -1,0 +1,878 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Tv, Wifi, MapPin, Phone, MessageCircle, AlertTriangle, 
+  Settings, Lock, Plus, Trash2, Smartphone, Download, 
+  CreditCard, QrCode, Share2, Calendar, Menu, X, ChevronDown, CheckCircle
+} from 'lucide-react';
+
+// --- CONFIGURACIÓN INICIAL Y DATOS MOCK ---
+const INITIAL_PROMOS = [
+  { id: 1, title: 'Promo Bienvenida', description: '500 Megas FTTH + IPTV Premium', price: '$15.000 / mes' },
+  { id: 2, title: 'Combo Clásico', description: 'TV Analógico + 50 Megas HFC', price: '$8.500 / mes' }
+];
+
+const INITIAL_ZONES = [
+  { id: 1, name: 'Alta Gracia (Centro y Macrocentro)', tv: true, internet: true },
+  { id: 2, name: 'Alta Gracia (Barrio Sur)', tv: true, internet: true },
+  { id: 3, name: 'Anisacate', tv: false, internet: true },
+  { id: 4, name: 'Valle de Anisacate', tv: false, internet: true },
+  { id: 5, name: 'La Bolsa', tv: false, internet: false }
+];
+
+const INITIAL_SERVICES = [
+  { id: 1, category: 'internet', name: 'Fibra Óptica (FTTH)', details: 'Velocidades simétricas desde 100 hasta 1000 Megas. Ping ideal para gaming.' },
+  { id: 2, category: 'internet', name: 'Cablemódem (HFC)', details: 'Velocidades de 50 y 100 Megas. Conexión estable.' },
+  { id: 3, category: 'tv', name: 'IPTV Premium', details: 'Más de 200 canales HD, pausa en vivo y retroceso. App multiplataforma.' },
+  { id: 4, category: 'tv', name: 'ISDBT (TDA HD)', details: 'Canales locales y nacionales en alta definición sin decodificador en TVs compatibles.' },
+  { id: 5, category: 'tv', name: 'TV Analógico', details: 'Grilla básica de 70 canales, ideal para televisores de tubo o sin sintonizador digital.' },
+  { id: 6, category: 'tv', name: 'Decodificador Digital', details: 'Acceso a canales premium, pack fútbol y cine.' }
+];
+
+const MODEMS = [
+  { brand: 'Arris', ip: '192.168.0.1', user: 'admin', pass: 'password', steps: '1. Ve a la pestaña Wireless o Inalámbrico. 2. Cambia el campo "Network Name (SSID)" por tu nuevo nombre. 3. Cambia "Pre-Shared Key" para la contraseña. 4. Guarda los cambios (Apply).' },
+  { brand: 'Technicolor', ip: '192.168.0.1', user: 'admin', pass: 'admin', steps: '1. Ingresa a la sección "Wireless". 2. Selecciona tu red (2.4G o 5G). 3. Modifica el campo "Network Name". 4. En la sección de seguridad, modifica la contraseña. 5. Clic en Save.' },
+  { brand: 'Hitron', ip: '192.168.0.1', user: 'cusadmin', pass: 'password', steps: '1. Ve al menú "Wireless". 2. Selecciona "Basic Settings" para cambiar el nombre (SSID). 3. Selecciona "Security" para cambiar la clave (Passphrase). 4. Guarda los cambios.' }
+];
+
+export default function App() {
+  const [view, setView] = useState('home'); // 'home' | 'dashboard'
+  const [isAuth, setIsAuth] = useState(false);
+  const [promos, setPromos] = useState(INITIAL_PROMOS);
+  const [services, setServices] = useState(INITIAL_SERVICES);
+  const [zones, setZones] = useState(INITIAL_ZONES);
+  
+  // Modals state
+  const [showQR, setShowQR] = useState(false);
+  const [showDebt, setShowDebt] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-orange-200">
+      {view === 'home' && (
+        <HomePage 
+          setView={setView} 
+          promos={promos} 
+          services={services} 
+          zones={zones}
+          setShowQR={setShowQR} 
+          setShowDebt={setShowDebt} 
+        />
+      )}
+      {view === 'dashboard' && (
+        <Dashboard 
+          setView={setView} 
+          isAuth={isAuth} 
+          setIsAuth={setIsAuth}
+          promos={promos}
+          setPromos={setPromos}
+          services={services}
+          setServices={setServices}
+          zones={zones}
+          setZones={setZones}
+        />
+      )}
+
+      {/* MODALS */}
+      {showQR && <Modal title="Pagar con QR" onClose={() => setShowQR(false)}>
+        <div className="flex flex-col items-center p-4">
+          <div className="w-64 h-64 bg-slate-200 rounded-xl flex items-center justify-center border-4 border-blue-500 mb-4">
+            <QrCode size={100} className="text-slate-400" />
+            <span className="sr-only">Código QR de MercadoPago / Banco</span>
+          </div>
+          <p className="text-center text-sm text-slate-600">Escanea este código con tu billetera virtual (MercadoPago, MODO, etc.) para abonar tu factura.</p>
+        </div>
+      </Modal>}
+
+      {showDebt && <Modal title="Consultar Deuda" onClose={() => setShowDebt(false)}>
+        <div className="p-4 space-y-4">
+          <p className="text-sm text-slate-600">Ingresa tu número de cliente o DNI para consultar tu saldo actual.</p>
+          <input type="text" placeholder="DNI o N° Cliente" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+          <button className="w-full bg-blue-600 text-white p-3 rounded-lg font-bold hover:bg-blue-700 transition">Consultar (Próximamente)</button>
+          <p className="text-xs text-orange-500 text-center italic mt-2">* Función en desarrollo hasta integrar base de datos.</p>
+        </div>
+      </Modal>}
+    </div>
+  );
+}
+
+// --- PÁGINA PRINCIPAL ---
+function HomePage({ setView, promos, services, zones, setShowQR, setShowDebt }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  return (
+    <>
+      {/* Navbar */}
+      <nav className="sticky top-0 z-50 bg-white/95 backdrop-blur shadow-sm border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between h-20">
+            <div className="flex items-center gap-3">
+              <div className="bg-blue-500 p-2 rounded-xl">
+                <Tv className="text-white" size={32} />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-extrabold text-2xl text-blue-900 leading-none">TAJAMAR</span>
+                <span className="text-xs font-semibold text-orange-500 tracking-wider">TV • INTERNET</span>
+              </div>
+            </div>
+            
+            {/* Desktop Menu */}
+            <div className="hidden md:flex items-center space-x-8">
+              <a href="#servicios" className="text-slate-600 hover:text-blue-600 font-medium transition">Servicios</a>
+              <a href="#promociones" className="text-slate-600 hover:text-blue-600 font-medium transition">Promociones</a>
+              <a href="#reclamos" className="text-slate-600 hover:text-blue-600 font-medium transition">Soporte</a>
+              <a href="#modems" className="text-slate-600 hover:text-blue-600 font-medium transition">Gestión Wi-Fi</a>
+              <div className="flex gap-2">
+                <a href="https://wa.me/5493547598237" target="_blank" rel="noreferrer" className="flex items-center gap-2 bg-green-500 text-white px-4 py-2 rounded-full font-bold hover:bg-green-600 transition shadow-sm hover:shadow-md">
+                  <MessageCircle size={18} /> Oficina
+                </a>
+              </div>
+            </div>
+
+            {/* Mobile menu button */}
+            <div className="md:hidden flex items-center">
+              <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="text-slate-600">
+                {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Menu */}
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-white border-b border-slate-200 shadow-lg absolute w-full left-0">
+            <div className="px-4 pt-2 pb-6 space-y-2 flex flex-col">
+              <a href="#servicios" onClick={() => setMobileMenuOpen(false)} className="block px-3 py-3 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50">Servicios y Cobertura</a>
+              <a href="#promociones" onClick={() => setMobileMenuOpen(false)} className="block px-3 py-3 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50">Promociones</a>
+              <a href="#reclamos" onClick={() => setMobileMenuOpen(false)} className="block px-3 py-3 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50">Reclamos y Soporte</a>
+              <a href="#modems" onClick={() => setMobileMenuOpen(false)} className="block px-3 py-3 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50">Configurar Módems</a>
+            </div>
+          </div>
+        )}
+      </nav>
+
+      {/* Hero Section */}
+      <div className="relative bg-blue-900 overflow-hidden">
+        <div className="absolute inset-0 opacity-20 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0zNiAzNHYtNGgtdjRoLTR2NGgtNHY0aDR2NGg0di00aDR6bTAtMjBoNHY0aC00di00em0wIDEwaDR2NGgtNHYtNHptLTggMTR2NGgtNHYtNGg0em0tOC0xNHY0aC00di00aDR6bS04IDE0djRoLTR2LTRoNHptOC0xNHY0aC00di00aDR6bThfMTR2NGgtNHYtNGg0em0tOC0xNHY0aC00di00aDR6bTAtMTB2NGgtNHYtNGg0em0tOCAxNHY0aC00di00aDR6bS04LTE0djRoLTR2LTRoNHptLTgtMTB2NGgtNHYtNGg0em0tOCAwdjRoLTR2LTRoNHoiIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMSIvPjwvZz48L3N2Zz4=')]"></div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-32 relative z-10 flex flex-col md:flex-row items-center">
+          <div className="md:w-1/2 text-center md:text-left">
+            <h1 className="text-4xl md:text-6xl font-extrabold text-white mb-6 leading-tight">
+              Conectando <span className="text-orange-400">Alta Gracia</span> con el mundo.
+            </h1>
+            <p className="text-xl text-blue-100 mb-8 max-w-lg">
+              La mejor velocidad de internet fibra óptica y la más amplia grilla de televisión para tu hogar.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
+              <a href="#promociones" className="bg-orange-500 text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-orange-600 transition shadow-lg hover:shadow-orange-500/30">
+                Ver Promociones
+              </a>
+              <button onClick={() => setShowDebt(true)} className="bg-white/10 text-white border border-white/30 px-8 py-4 rounded-xl font-bold text-lg hover:bg-white/20 transition">
+                Consultar Deuda
+              </button>
+            </div>
+          </div>
+          <div className="md:w-1/2 mt-12 md:mt-0 flex justify-center">
+            {/* Abstract Hero Image */}
+            <div className="relative w-72 h-72 sm:w-96 sm:h-96">
+              <div className="absolute inset-0 bg-blue-500 rounded-full mix-blend-multiply filter blur-2xl opacity-70 animate-blob"></div>
+              <div className="absolute inset-0 bg-orange-400 rounded-full mix-blend-multiply filter blur-2xl opacity-70 animate-blob animation-delay-2000"></div>
+              <div className="relative bg-white/10 backdrop-blur-md border border-white/20 p-8 rounded-3xl shadow-2xl flex flex-col items-center justify-center h-full text-white transform rotate-3 hover:rotate-0 transition duration-500">
+                <Wifi size={80} className="text-orange-400 mb-4" />
+                <Tv size={60} className="text-blue-300" />
+                <div className="mt-6 text-center font-bold text-2xl tracking-widest uppercase">Alta Velocidad</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Action Buttons Grid */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-20">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4 bg-white p-4 rounded-2xl shadow-xl border border-slate-100">
+          <QuickActionBtn icon={<CreditCard size={24}/>} title="Consultar Deuda" onClick={() => setShowDebt(true)} color="text-blue-600" bg="bg-blue-50" />
+          <QuickActionBtn icon={<QrCode size={24}/>} title="Pagar con QR" onClick={() => setShowQR(true)} color="text-purple-600" bg="bg-purple-50" />
+          <QuickActionBtn icon={<Download size={24}/>} title="App IPTV" href="https://play.google.com/store/apps/details?id=com.devcoder.iptvxtreamplayer" color="text-green-600" bg="bg-green-50" />
+          <QuickActionBtn icon={<Calendar size={24}/>} title="Guía TV" href="#" color="text-orange-600" bg="bg-orange-50" />
+          <QuickActionBtn icon={<Share2 size={24}/>} title="Recomendar" onClick={() => {
+            const text = encodeURIComponent("hola te paso el telefono para que consultes los servicios de tajamar 3547598237");
+            window.open(`https://wa.me/?text=${text}`, '_blank');
+          }} color="text-pink-600" bg="bg-pink-50" />
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-24">
+        
+        {/* Promociones */}
+        <section id="promociones" className="scroll-mt-24">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl font-bold text-slate-800 mb-4">Promociones Vigentes</h2>
+            <div className="w-20 h-1.5 bg-orange-500 mx-auto rounded-full"></div>
+          </div>
+          {promos.length === 0 ? (
+            <p className="text-center text-slate-500">No hay promociones activas en este momento.</p>
+          ) : (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {promos.map(promo => (
+                <div key={promo.id} className="bg-white rounded-2xl p-8 shadow-lg border border-slate-100 hover:shadow-xl transition transform hover:-translate-y-1 flex flex-col h-full">
+                  <div className="bg-orange-100 text-orange-600 text-sm font-bold px-3 py-1 rounded-full w-max mb-4 uppercase tracking-wide">Destacado</div>
+                  <h3 className="text-2xl font-bold text-blue-900 mb-2">{promo.title}</h3>
+                  <p className="text-slate-600 flex-grow mb-6">{promo.description}</p>
+                  <div className="pt-6 border-t border-slate-100 mt-auto">
+                    <div className="text-3xl font-extrabold text-slate-800 mb-4">{promo.price}</div>
+                    <a href={`https://wa.me/5493547598237?text=Hola,%20quiero%20saber%20m%C3%A1s%20sobre%20la%20promoci%C3%B3n:%20${encodeURIComponent(promo.title)}`} target="_blank" rel="noreferrer" className="block w-full text-center bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition">
+                      Lo Quiero
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Servicios y Cobertura */}
+        <section id="servicios" className="scroll-mt-24 bg-blue-50 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-16 rounded-3xl">
+          <div className="max-w-7xl mx-auto">
+            <div className="grid lg:grid-cols-2 gap-12 items-center">
+              <div>
+                <h2 className="text-3xl font-bold text-slate-800 mb-4">Nuestros Servicios</h2>
+                <div className="w-20 h-1.5 bg-blue-500 rounded-full mb-8"></div>
+                <p className="text-slate-600 mb-8 text-lg">
+                  Ofrecemos múltiples tecnologías para adaptarnos a las necesidades de tu hogar en Alta Gracia.
+                </p>
+                
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="flex items-center text-xl font-bold text-blue-900 mb-3 gap-2">
+                      <Wifi className="text-blue-500" /> Internet Banda Ancha
+                    </h3>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      {services.filter(s => s.category === 'internet').map(s => (
+                        <div key={s.id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                          <h4 className="font-bold text-slate-800">{s.name}</h4>
+                          <p className="text-sm text-slate-600 mt-1">{s.details}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <h3 className="flex items-center text-xl font-bold text-blue-900 mb-3 gap-2 mt-8">
+                      <Tv className="text-orange-500" /> Televisión
+                    </h3>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      {services.filter(s => s.category === 'tv').map(s => (
+                        <div key={s.id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                          <h4 className="font-bold text-slate-800">{s.name}</h4>
+                          <p className="text-sm text-slate-600 mt-1">{s.details}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              {/* Mapa Cobertura Editable */}
+              <div className="bg-white p-6 rounded-2xl shadow-lg border border-slate-200 h-full flex flex-col">
+                <div className="w-full h-64 bg-slate-100 rounded-xl overflow-hidden relative mb-6 shrink-0 border border-slate-200">
+                  <iframe 
+                    title="Mapa de la Región"
+                    src="https://maps.google.com/maps?q=Alta%20Gracia,%20Anisacate,%20Cordoba&t=&z=12&ie=UTF8&iwloc=&output=embed" 
+                    width="100%" 
+                    height="100%" 
+                    style={{ border: 0 }} 
+                    allowFullScreen="" 
+                    loading="lazy">
+                  </iframe>
+                </div>
+                
+                <h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
+                  <MapPin className="text-red-500"/> Detalle de Zonas
+                </h3>
+                
+                <div className="space-y-3 overflow-y-auto pr-2 flex-grow max-h-80">
+                  {zones.map(zone => (
+                    <div key={zone.id} className="flex flex-col sm:flex-row sm:justify-between sm:items-center p-3 border border-slate-100 rounded-lg bg-slate-50 gap-2">
+                      <span className="font-bold text-slate-700 text-sm">{zone.name}</span>
+                      <div className="flex gap-4">
+                        <div className={`flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-md ${zone.tv ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-400'}`}>
+                          <Tv size={14}/> TV: {zone.tv ? 'Sí' : 'No'}
+                        </div>
+                        <div className={`flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-md ${zone.internet ? 'bg-orange-100 text-orange-700' : 'bg-slate-200 text-slate-400'}`}>
+                          <Wifi size={14}/> INT: {zone.internet ? 'Sí' : 'No'}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {zones.length === 0 && <p className="text-slate-500 text-sm">No hay zonas de cobertura registradas.</p>}
+                </div>
+                <p className="text-xs text-slate-500 mt-4 text-center italic">* La disponibilidad final está sujeta a factibilidad técnica en el domicilio.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Sistema de Reclamos */}
+        <section id="reclamos" className="scroll-mt-24">
+          <div className="grid lg:grid-cols-2 gap-12">
+            <div>
+              <h2 className="text-3xl font-bold text-slate-800 mb-4">Servicio Técnico y Reclamos</h2>
+              <div className="w-20 h-1.5 bg-orange-500 rounded-full mb-8"></div>
+              <p className="text-slate-600 mb-8">
+                ¿Tenés algún inconveniente? Completa el formulario y se enviará directamente a nuestra oficina técnica vía WhatsApp para brindarte una solución rápida.
+              </p>
+              
+              <div className="bg-orange-50 border-l-4 border-orange-500 p-4 rounded-r-lg mb-8">
+                <div className="flex gap-3">
+                  <AlertTriangle className="text-orange-500 shrink-0" />
+                  <p className="text-sm text-orange-900 font-medium">
+                    Para emergencias fuera de horario comercial o cortes generales en planta, comunicate al <a href="https://wa.me/5493512224737" className="font-bold underline">3512224737</a>.
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="bg-white p-8 rounded-2xl shadow-xl border border-slate-100">
+              <ClaimForm />
+            </div>
+          </div>
+        </section>
+
+        {/* Gestión de Módems */}
+        <section id="modems" className="scroll-mt-24">
+           <div className="text-center mb-12">
+            <h2 className="text-3xl font-bold text-slate-800 mb-4">Gestión de tu Wi-Fi</h2>
+            <div className="w-20 h-1.5 bg-blue-500 mx-auto rounded-full"></div>
+            <p className="text-slate-600 mt-4">Instrucciones para cambiar el nombre y contraseña de tu red según la marca de tu módem.</p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6">
+            {MODEMS.map((modem, idx) => (
+              <div key={idx} className="bg-white border border-slate-200 rounded-2xl overflow-hidden hover:shadow-lg transition">
+                <div className="bg-slate-800 text-white p-4 flex justify-between items-center">
+                  <h3 className="font-bold text-lg">{modem.brand}</h3>
+                  <Settings size={20} className="text-slate-400" />
+                </div>
+                <div className="p-6 space-y-4">
+                  <div className="bg-slate-50 p-3 rounded-lg text-sm border border-slate-200 font-mono">
+                    <div className="flex justify-between border-b border-slate-200 pb-2 mb-2">
+                      <span className="text-slate-500">Dirección Web:</span>
+                      <a href={`http://${modem.ip}`} target="_blank" rel="noreferrer" className="text-blue-600 font-bold">{modem.ip}</a>
+                    </div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-slate-500">Usuario:</span>
+                      <span className="font-bold">{modem.user}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Contraseña:</span>
+                      <span className="font-bold">{modem.pass}</span>
+                    </div>
+                  </div>
+                  
+                  <div className="text-sm text-slate-600 space-y-2">
+                    <p className="font-bold text-slate-800">Pasos a seguir:</p>
+                    {modem.steps.split('. ').map((step, i) => step && (
+                      <div key={i} className="flex gap-2">
+                        <CheckCircle size={16} className="text-green-500 shrink-0 mt-0.5" />
+                        <span>{step}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+      </div>
+
+      {/* Footer */}
+      <footer className="bg-slate-900 text-slate-300 py-12 relative overflow-hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid md:grid-cols-4 gap-8 relative z-10">
+          <div className="col-span-1 md:col-span-2">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="bg-blue-500 p-2 rounded-xl">
+                <Tv className="text-white" size={24} />
+              </div>
+              <span className="font-extrabold text-2xl text-white">TAJAMAR</span>
+            </div>
+            <p className="text-slate-400 max-w-sm">Tu proveedor local de televisión por cable e internet en Alta Gracia. Conectando hogares con el mejor servicio y atención.</p>
+          </div>
+          
+          <div>
+            <h4 className="text-white font-bold mb-4">Contacto</h4>
+            <ul className="space-y-3">
+              <li className="flex items-center gap-2">
+                <Phone size={16} className="text-blue-400" />
+                <span>Oficina: 3547-598237</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <AlertTriangle size={16} className="text-orange-400" />
+                <span>Planta (Emergencias): 351-2224737</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <MapPin size={16} className="text-slate-400" />
+                <span>Alta Gracia, Córdoba</span>
+              </li>
+            </ul>
+          </div>
+          
+          <div>
+            <h4 className="text-white font-bold mb-4">Enlaces</h4>
+            <ul className="space-y-2">
+              <li><a href="https://play.google.com/store/apps/details?id=com.devcoder.iptvxtreamplayer" className="hover:text-white transition flex items-center gap-2"><Smartphone size={16}/> Descargar IPTV</a></li>
+              <li><a href="#promociones" className="hover:text-white transition">Promociones</a></li>
+              <li><a href="#reclamos" className="hover:text-white transition">Dejar un Reclamo</a></li>
+            </ul>
+          </div>
+        </div>
+        
+        {/* Dashboard secret trigger */}
+        <div className="absolute bottom-4 right-4 z-20">
+          <button onClick={() => setView('dashboard')} className="p-2 text-slate-800 hover:text-slate-600 transition" aria-label="Acceso a panel">
+            <Lock size={14} />
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+// Componentes Auxiliares Home
+function QuickActionBtn({ icon, title, onClick, href, color, bg }) {
+  const content = (
+    <>
+      <div className={`${bg} ${color} p-3 rounded-xl mb-2 group-hover:scale-110 transition duration-300`}>
+        {icon}
+      </div>
+      <span className="text-xs sm:text-sm font-semibold text-slate-700 text-center leading-tight">{title}</span>
+    </>
+  );
+
+  const classes = "flex flex-col items-center p-2 rounded-xl hover:bg-slate-50 transition group cursor-pointer";
+
+  if (href) {
+    return <a href={href} target="_blank" rel="noreferrer" className={classes}>{content}</a>;
+  }
+  return <button onClick={onClick} className={classes}>{content}</button>;
+}
+
+function ClaimForm() {
+  const [formData, setFormData] = useState({
+    tipo: '',
+    nombre: '',
+    direccion: '',
+    telefono: '',
+    observacion: ''
+  });
+
+  const tiposReclamo = [
+    'Baja señal TV', 
+    'Sin señal TV', 
+    'Interferencias', 
+    'Sin Internet', 
+    'Internet lento',
+    'Otro'
+  ];
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if(!formData.tipo || !formData.nombre) {
+      alert("Por favor completa los campos obligatorios.");
+      return;
+    }
+    const message = `*NUEVO RECLAMO*\n\n*Tipo:* ${formData.tipo}\n*Nombre:* ${formData.nombre}\n*Dirección:* ${formData.direccion}\n*Teléfono:* ${formData.telefono}\n*Observación:* ${formData.observacion}`;
+    const encodedMessage = encodeURIComponent(message);
+    window.open(`https://wa.me/5493547598237?text=${encodedMessage}`, '_blank');
+    
+    // Reset form
+    setFormData({tipo: '', nombre: '', direccion: '', telefono: '', observacion: ''});
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Tipo de problema *</label>
+        <select 
+          required
+          className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+          value={formData.tipo}
+          onChange={(e) => setFormData({...formData, tipo: e.target.value})}
+        >
+          <option value="">Selecciona el inconveniente...</option>
+          {tiposReclamo.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Nombre y Apellido *</label>
+          <input required type="text" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
+            value={formData.nombre} onChange={(e) => setFormData({...formData, nombre: e.target.value})} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Teléfono de contacto *</label>
+          <input required type="tel" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
+            value={formData.telefono} onChange={(e) => setFormData({...formData, telefono: e.target.value})} />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Dirección completa *</label>
+        <input required type="text" placeholder="Calle, Número, Barrio" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
+          value={formData.direccion} onChange={(e) => setFormData({...formData, direccion: e.target.value})} />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Observaciones / Detalles</label>
+        <textarea rows="3" className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none" 
+          placeholder="Brinda más detalles del problema..."
+          value={formData.observacion} onChange={(e) => setFormData({...formData, observacion: e.target.value})}></textarea>
+      </div>
+
+      <button type="submit" className="w-full bg-blue-600 text-white p-4 rounded-lg font-bold hover:bg-blue-700 transition flex items-center justify-center gap-2">
+        <MessageCircle size={20} />
+        Enviar Reclamo por WhatsApp
+      </button>
+    </form>
+  );
+}
+
+function Modal({ title, children, onClose }) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex justify-between items-center p-4 border-b border-slate-100">
+          <h3 className="font-bold text-lg text-slate-800">{title}</h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 p-1"><X size={20}/></button>
+        </div>
+        <div className="p-2">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- DASHBOARD ---
+function Dashboard({ setView, isAuth, setIsAuth, promos, setPromos, services, setServices, zones, setZones }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState('promos'); // 'promos' | 'services' | 'coverage'
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (password === 'tajamar123') {
+      setIsAuth(true);
+      setError('');
+    } else {
+      setError('Clave incorrecta');
+    }
+  };
+
+  const logout = () => {
+    setIsAuth(false);
+    setPassword('');
+    setView('home');
+  };
+
+  if (!isAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+        <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-xl">
+          <div className="text-center mb-8">
+            <Lock className="mx-auto text-blue-500 mb-4" size={48} />
+            <h2 className="text-2xl font-bold text-slate-800">Acceso Administrativo</h2>
+            <p className="text-slate-500 mt-2">Solo personal autorizado de Tajamar.</p>
+          </div>
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <input 
+                type="password" 
+                placeholder="Ingresa la clave..." 
+                className="w-full p-4 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-center text-xl tracking-widest"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            {error && <p className="text-red-500 text-sm text-center font-medium">{error}</p>}
+            <button type="submit" className="w-full bg-blue-600 text-white p-4 rounded-xl font-bold hover:bg-blue-700 transition">
+              Ingresar
+            </button>
+            <button type="button" onClick={() => setView('home')} className="w-full text-slate-500 hover:text-slate-700 text-sm font-medium pt-2">
+              Volver a la página principal
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Topbar Admin */}
+      <div className="bg-slate-900 text-white h-16 flex items-center justify-between px-6 shadow-md">
+        <div className="flex items-center gap-3">
+          <Settings className="text-orange-500" />
+          <span className="font-bold text-xl tracking-wide">Tajamar Dashboard</span>
+        </div>
+        <div className="flex items-center gap-4">
+          <button onClick={() => setView('home')} className="text-slate-300 hover:text-white text-sm">Ver Web</button>
+          <button onClick={logout} className="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded-lg text-sm font-medium transition">Salir</button>
+        </div>
+      </div>
+
+      <div className="max-w-6xl mx-auto p-6 mt-6">
+        {/* Tabs */}
+        <div className="flex space-x-2 mb-8 border-b border-slate-200">
+          <button 
+            onClick={() => setActiveTab('promos')}
+            className={`px-6 py-3 font-medium text-sm rounded-t-lg transition ${activeTab === 'promos' ? 'bg-white border-t border-l border-r border-slate-200 text-blue-600' : 'text-slate-500 hover:bg-slate-100'}`}
+          >
+            Gestión de Promociones
+          </button>
+          <button 
+            onClick={() => setActiveTab('services')}
+            className={`px-6 py-3 font-medium text-sm rounded-t-lg transition ${activeTab === 'services' ? 'bg-white border-t border-l border-r border-slate-200 text-blue-600' : 'text-slate-500 hover:bg-slate-100'}`}
+          >
+            Sistemas y Grillas (Servicios)
+          </button>
+          <button 
+            onClick={() => setActiveTab('coverage')}
+            className={`px-6 py-3 font-medium text-sm rounded-t-lg transition ${activeTab === 'coverage' ? 'bg-white border-t border-l border-r border-slate-200 text-blue-600' : 'text-slate-500 hover:bg-slate-100'}`}
+          >
+            Áreas de Cobertura
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="bg-white p-6 rounded-b-xl rounded-tr-xl border border-slate-200 shadow-sm -mt-8">
+          {activeTab === 'promos' && (
+            <AdminPromos promos={promos} setPromos={setPromos} />
+          )}
+          {activeTab === 'services' && (
+            <AdminServices services={services} setServices={setServices} />
+          )}
+          {activeTab === 'coverage' && (
+            <AdminCoverage zones={zones} setZones={setZones} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Componentes del Dashboard
+function AdminPromos({ promos, setPromos }) {
+  const [newPromo, setNewPromo] = useState({ title: '', description: '', price: '' });
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!newPromo.title || !newPromo.price) return;
+    setPromos([...promos, { ...newPromo, id: Date.now() }]);
+    setNewPromo({ title: '', description: '', price: '' });
+  };
+
+  const handleDelete = (id) => {
+    setPromos(promos.filter(p => p.id !== id));
+  };
+
+  return (
+    <div>
+      <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Plus size={20}/> Crear Nueva Promoción</h2>
+      
+      <form onSubmit={handleAdd} className="grid md:grid-cols-4 gap-4 mb-10 bg-slate-50 p-6 rounded-xl border border-slate-100">
+        <div>
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Título</label>
+          <input required type="text" placeholder="Ej. Combo Familiar" className="w-full p-2.5 border border-slate-300 rounded-lg text-sm" 
+            value={newPromo.title} onChange={e => setNewPromo({...newPromo, title: e.target.value})} />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Descripción / Servicios</label>
+          <input required type="text" placeholder="Ej. Internet 50 Megas + TV Básica" className="w-full p-2.5 border border-slate-300 rounded-lg text-sm" 
+            value={newPromo.description} onChange={e => setNewPromo({...newPromo, description: e.target.value})} />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Precio a mostrar</label>
+          <input required type="text" placeholder="Ej. $10.000 / mes" className="w-full p-2.5 border border-slate-300 rounded-lg text-sm" 
+            value={newPromo.price} onChange={e => setNewPromo({...newPromo, price: e.target.value})} />
+        </div>
+        <div className="md:col-span-4 flex justify-end mt-2">
+          <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition text-sm">
+            Guardar Promoción
+          </button>
+        </div>
+      </form>
+
+      <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Promociones Activas en la Web</h3>
+      {promos.length === 0 ? <p className="text-slate-500 text-sm">No hay promociones.</p> : (
+        <div className="space-y-3">
+          {promos.map(promo => (
+            <div key={promo.id} className="flex justify-between items-center p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition">
+              <div>
+                <h4 className="font-bold text-slate-800 text-lg">{promo.title} <span className="text-orange-500 ml-2 font-black">{promo.price}</span></h4>
+                <p className="text-slate-600 text-sm mt-1">{promo.description}</p>
+              </div>
+              <button onClick={() => handleDelete(promo.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition" title="Eliminar">
+                <Trash2 size={20} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminServices({ services, setServices }) {
+  const [newService, setNewService] = useState({ category: 'internet', name: '', details: '' });
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!newService.name) return;
+    setServices([...services, { ...newService, id: Date.now() }]);
+    setNewService({ category: 'internet', name: '', details: '' });
+  };
+
+  const handleDelete = (id) => {
+    setServices(services.filter(s => s.id !== id));
+  };
+
+  return (
+    <div>
+      <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Plus size={20}/> Agregar Sistema / Grilla</h2>
+      
+      <form onSubmit={handleAdd} className="grid md:grid-cols-4 gap-4 mb-10 bg-slate-50 p-6 rounded-xl border border-slate-100">
+        <div>
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Categoría</label>
+          <select className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white" 
+            value={newService.category} onChange={e => setNewService({...newService, category: e.target.value})}>
+            <option value="internet">Internet</option>
+            <option value="tv">Televisión</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Nombre (Tecnología)</label>
+          <input required type="text" placeholder="Ej. FTTH 1000 Megas" className="w-full p-2.5 border border-slate-300 rounded-lg text-sm" 
+            value={newService.name} onChange={e => setNewService({...newService, name: e.target.value})} />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Detalles / Canales / Velocidad</label>
+          <input required type="text" placeholder="Ej. Plan simétrico para hogar..." className="w-full p-2.5 border border-slate-300 rounded-lg text-sm" 
+            value={newService.details} onChange={e => setNewService({...newService, details: e.target.value})} />
+        </div>
+        <div className="md:col-span-4 flex justify-end mt-2">
+          <button type="submit" className="bg-orange-500 text-white px-6 py-2 rounded-lg font-bold hover:bg-orange-600 transition text-sm">
+            Guardar Servicio
+          </button>
+        </div>
+      </form>
+
+      <div className="grid md:grid-cols-2 gap-8">
+        {/* INTERNET LIST */}
+        <div>
+           <h3 className="text-lg font-bold text-blue-900 mb-4 border-b border-slate-200 pb-2 flex items-center gap-2"><Wifi size={18}/> Internet Registrado</h3>
+           <div className="space-y-3">
+             {services.filter(s => s.category === 'internet').map(s => (
+                <div key={s.id} className="flex justify-between items-start p-3 border border-slate-200 rounded-lg hover:bg-slate-50">
+                  <div>
+                    <h4 className="font-bold text-slate-800 text-sm">{s.name}</h4>
+                    <p className="text-slate-500 text-xs mt-1">{s.details}</p>
+                  </div>
+                  <button onClick={() => handleDelete(s.id)} className="text-red-400 hover:text-red-600 shrink-0"><Trash2 size={16} /></button>
+                </div>
+             ))}
+           </div>
+        </div>
+
+        {/* TV LIST */}
+        <div>
+           <h3 className="text-lg font-bold text-orange-600 mb-4 border-b border-slate-200 pb-2 flex items-center gap-2"><Tv size={18}/> Televisión Registrada</h3>
+           <div className="space-y-3">
+             {services.filter(s => s.category === 'tv').map(s => (
+                <div key={s.id} className="flex justify-between items-start p-3 border border-slate-200 rounded-lg hover:bg-slate-50">
+                  <div>
+                    <h4 className="font-bold text-slate-800 text-sm">{s.name}</h4>
+                    <p className="text-slate-500 text-xs mt-1">{s.details}</p>
+                  </div>
+                  <button onClick={() => handleDelete(s.id)} className="text-red-400 hover:text-red-600 shrink-0"><Trash2 size={16} /></button>
+                </div>
+             ))}
+           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminCoverage({ zones, setZones }) {
+  const [newZone, setNewZone] = useState({ name: '', tv: false, internet: true });
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!newZone.name) return;
+    setZones([...zones, { ...newZone, id: Date.now() }]);
+    setNewZone({ name: '', tv: false, internet: true });
+  };
+
+  const handleDelete = (id) => {
+    setZones(zones.filter(z => z.id !== id));
+  };
+
+  const toggleService = (id, service) => {
+    setZones(zones.map(z => z.id === id ? { ...z, [service]: !z[service] } : z));
+  };
+
+  return (
+    <div>
+      <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><MapPin size={20}/> Administrar Zonas de Cobertura</h2>
+      
+      <form onSubmit={handleAdd} className="flex flex-col md:flex-row gap-4 mb-10 bg-slate-50 p-6 rounded-xl border border-slate-100 items-end">
+        <div className="flex-grow w-full md:w-auto">
+          <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Nombre del Barrio / Localidad</label>
+          <input required type="text" placeholder="Ej. Villa Camiares" className="w-full p-2.5 border border-slate-300 rounded-lg text-sm" 
+            value={newZone.name} onChange={e => setNewZone({...newZone, name: e.target.value})} />
+        </div>
+        <div className="flex gap-4 w-full md:w-auto">
+          <label className="flex items-center gap-2 cursor-pointer bg-white border border-slate-200 px-4 py-2.5 rounded-lg select-none">
+            <input type="checkbox" checked={newZone.tv} onChange={e => setNewZone({...newZone, tv: e.target.checked})} className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"/>
+            <span className="text-sm font-bold text-slate-700 flex items-center gap-1"><Tv size={16} className="text-blue-500"/> TV</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer bg-white border border-slate-200 px-4 py-2.5 rounded-lg select-none">
+            <input type="checkbox" checked={newZone.internet} onChange={e => setNewZone({...newZone, internet: e.target.checked})} className="w-4 h-4 text-orange-500 rounded focus:ring-orange-500"/>
+            <span className="text-sm font-bold text-slate-700 flex items-center gap-1"><Wifi size={16} className="text-orange-500"/> Internet</span>
+          </label>
+        </div>
+        <button type="submit" className="w-full md:w-auto bg-green-600 text-white px-6 py-2.5 rounded-lg font-bold hover:bg-green-700 transition text-sm">
+          Agregar Zona
+        </button>
+      </form>
+
+      <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Zonas Registradas</h3>
+      
+      <div className="grid sm:grid-cols-2 gap-4">
+        {zones.map(zone => (
+          <div key={zone.id} className="flex justify-between items-center p-4 border border-slate-200 rounded-xl bg-white hover:border-blue-300 transition shadow-sm">
+            <div>
+              <h4 className="font-bold text-slate-800">{zone.name}</h4>
+              <div className="flex gap-3 mt-2">
+                <button 
+                  onClick={() => toggleService(zone.id, 'tv')}
+                  className={`text-xs font-bold px-2 py-1 rounded transition border ${zone.tv ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}`}
+                >
+                  {zone.tv ? 'TV Activa' : 'Sin TV'}
+                </button>
+                <button 
+                  onClick={() => toggleService(zone.id, 'internet')}
+                  className={`text-xs font-bold px-2 py-1 rounded transition border ${zone.internet ? 'bg-orange-50 border-orange-200 text-orange-700' : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}`}
+                >
+                  {zone.internet ? 'Internet Activo' : 'Sin Internet'}
+                </button>
+              </div>
+            </div>
+            <button onClick={() => handleDelete(zone.id)} className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Eliminar zona">
+              <Trash2 size={20} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
